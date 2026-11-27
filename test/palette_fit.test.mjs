@@ -256,6 +256,14 @@ test('the Santa palette on the Snapmaker Matte PLA line: black, white and yellow
   assert.deepEqual(plan.map((p) => +p.deltaE.toFixed(2)), [5.09, 0, 0, 0]);
 });
 
+// Snapmaker/OrcaSlicer#1279 (2026-11-27): marketplace platypus, in-app remap goes gray.
+// These four hexes are what project_settings of that 3MF holds. The mesh stays with the reporter.
+test('platypus palette from OrcaSlicer#1279 on Matte PLA: cream, tan, exact black, light grey', () => {
+  const plan = assign(['#DECDAF', '#C5A177', '#000000', '#DAD9DB'].map((hex) => ({ hex })), parseSpools(spoolLines('Matte PLA')));
+  assert.deepEqual(plan.map((p) => p.spool.name.replace('Snapmaker Matte PLA ', '')), ['Butter Cream', 'Latte Brown', 'Carbon Black', 'Ivory White']);
+  assert.deepEqual(plan.map((p) => +p.deltaE.toFixed(2)), [9.84, 10.66, 0, 8.11]);
+});
+
 // Core-spec 3MF (PrusaSlicer, OpenSCAD, Fusion): colour per object (pid/pindex) and per triangle (pid/p1) into basematerials.
 // Shape found in public files on 2026-11-10: three single-colour objects, and one object with three colours by triangle.
 test('basematerials 3MF: surface follows pindex of the object and p1 of the triangle; a base with no face is unused', async () => {
