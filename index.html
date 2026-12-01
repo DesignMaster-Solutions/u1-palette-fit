@@ -52,8 +52,8 @@
       <textarea id="spools" placeholder="One per line: name,#RRGGBB  (or just #RRGGBB)&#10;Bambu PLA Basic Red,#FF0000&#10;eSUN Snow White,#FAFAFA&#10;&#10;Or paste a Spoolman JSON export."></textarea>
       <div class="row" style="margin-top:10px"><input id="add-name" placeholder="Spool name, e.g. Snapspeed PLA basic red"><input type="color" id="add-hex" value="#ff0000" title="Pick the colour"><button id="add-spool" class="ghost" type="button">Add spool</button></div>
       <label class="small">Do not know the hex? Type the name, pick the colour in the box and press Add spool: the line is written for you.</label>
-      <div class="row" style="margin-top:10px"><select id="preset" aria-label="Snapmaker filament"></select><button id="add-preset" class="ghost" type="button">Add</button></div>
-      <label class="small">Snapmaker spool? Pick it by name, or a whole line at once, and its hex is written for you. Values are the ones in the colour selector of the <a href="https://us.snapmaker.com/products/snapspeed-pla-filament" rel="noopener">official store</a>, read on 9 November 2026.</label>
+      <div class="row" style="margin-top:10px"><select id="preset" aria-label="Snapmaker or Bambu Lab filament"></select><button id="add-preset" class="ghost" type="button">Add</button></div>
+      <label class="small">Snapmaker or Bambu Lab spool? Pick it by name, or a whole line at once, and its hex is written for you. Snapmaker values are the ones in the colour selector of the <a href="https://us.snapmaker.com/products/snapspeed-pla-filament" rel="noopener">official store</a>, read on 9 November 2026; Bambu Lab values are the ones <a href="https://github.com/bambulab/BambuStudio/blob/19843bf27197d55fb571e419aa58a29b60bab535/resources/profiles/BBL/filament/filaments_color_codes.json" rel="noopener">Bambu Studio ships</a> for its RFID spools, the same hex most MakerWorld projects are painted with.</label>
       <label class="small">Spoolman JSON export: <input type="file" id="spoolman" accept=".json,application/json"></label>
     </section>
   </div>
@@ -70,7 +70,9 @@
 </main>
 <script type="module">
 import { fit, planText, cm2, NO_MATCH } from './palette_fit.mjs';
-import { LINES, spoolLines } from './snapmaker_filaments.mjs';
+import * as snapmaker from './snapmaker_filaments.mjs';
+import * as bambu from './bambu_filaments.mjs';
+const VENDORS = { Snapmaker: snapmaker, 'Bambu Lab': bambu };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sw = (hex) => `<span class="sw" style="background:${esc(hex)}"></span><code>${esc(hex)}</code>`;
@@ -91,10 +93,10 @@ $('#add-spool').addEventListener('click', () => {
   const name = $('#add-name').value.trim(), hex = $('#add-hex').value.toUpperCase();
   addLines(`${name || hex},${hex}`); $('#add-name').value = '';
 });
-$('#preset').innerHTML = Object.entries(LINES).map(([line, colours]) => `<optgroup label="Snapmaker ${esc(line)}">`
-  + `<option value="${esc(line)}|">All ${colours.length} ${esc(line)} colours</option>`
-  + colours.map(([n, hex]) => `<option value="${esc(line)}|${esc(n)}">${esc(n)} ${hex}</option>`).join('') + '</optgroup>').join('');
-$('#add-preset').addEventListener('click', () => { const [line, name] = $('#preset').value.split('|'); addLines(spoolLines(line, name)); });
+$('#preset').innerHTML = Object.entries(VENDORS).map(([vendor, { LINES }]) => Object.entries(LINES).map(([line, colours]) => `<optgroup label="${esc(vendor)} ${esc(line)}">`
+  + `<option value="${esc(vendor)}|${esc(line)}|">All ${colours.length} ${esc(line)} colours</option>`
+  + colours.map(([n, hex]) => `<option value="${esc(vendor)}|${esc(line)}|${esc(n)}">${esc(n)} ${hex}</option>`).join('') + '</optgroup>').join('')).join('');
+$('#add-preset').addEventListener('click', () => { const [vendor, line, name] = $('#preset').value.split('|'); addLines(VENDORS[vendor].spoolLines(line, name)); });
 
 const drop = $('#drop');
 async function load(file) { modelBytes = new Uint8Array(await file.arrayBuffer()); $('#file-name').textContent = file.name; $('#error').textContent = ''; }

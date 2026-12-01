@@ -299,3 +299,24 @@ test('assign: when the only spool in reach goes to another colour, the loser get
   assert.equal(left[0].nearest.hex, '#808080');
   assert.match(planText({ palette: [{ index: 1, hex: '#768D48', used: true }], source: 'test', merges: [], plan }), /already in T[12]/);
 });
+
+// --- Bambu Lab's own filament lines, from the colour table Bambu Studio ships (filaments_color_codes.json, commit 19843bf)
+const bambu = await import('../bambu_filaments.mjs');
+
+test('Bambu Lab presets: every line is valid, unique by name and reads back through parseSpools', () => {
+  assert.equal(Object.values(bambu.LINES).flat().length, 322); // the single-colour entries of the table
+  assert.ok(bambu.LINES['PLA Basic'].some(([n, hex]) => n === 'Jade White' && hex === '#FFFFFF'));
+  for (const [line, colours] of Object.entries(bambu.LINES)) {
+    assert.equal(new Set(colours.map(([n]) => n)).size, colours.length, `${line}: a colour name twice`);
+    for (const [n, hex] of colours) assert.match(hex, /^#[0-9A-F]{6}$/, `${line} ${n}`);
+    assert.ok(!`${line}${colours.map(([n]) => n).join('')}`.includes('|'), `${line}: "|" splits the page selector`);
+    assert.deepEqual(parseSpools(bambu.spoolLines(line)).map((s) => s.hex), colours.map(([, hex]) => hex), line);
+  }
+  assert.equal(bambu.spoolLines('PLA Basic', 'Red'), 'Bambu Lab PLA Basic Red,#C12E1F');
+});
+
+test('the Santa palette on Bambu Lab PLA Basic: its red is that line\'s Red exactly, as are black and white', () => {
+  const plan = assign(['#C12E1F', '#000000', '#FFFFFF', '#F0BE02'].map((hex) => ({ hex })), parseSpools(bambu.spoolLines('PLA Basic')));
+  assert.deepEqual(plan.map((p) => p.spool.name.replace('Bambu Lab PLA Basic ', '')), ['Red', 'Black', 'Jade White', 'Sunflower Yellow']);
+  assert.deepEqual(plan.map((p) => +p.deltaE.toFixed(2)), [0, 0, 0, 2.6]);
+});
