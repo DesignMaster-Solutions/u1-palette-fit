@@ -320,3 +320,52 @@ test('the Santa palette on Bambu Lab PLA Basic: its red is that line\'s Red exac
   assert.deepEqual(plan.map((p) => p.spool.name.replace('Bambu Lab PLA Basic ', '')), ['Red', 'Black', 'Jade White', 'Sunflower Yellow']);
   assert.deepEqual(plan.map((p) => +p.deltaE.toFixed(2)), [0, 0, 0, 2.6]);
 });
+
+// lib3mf (so every OpenSCAD 3MF) writes ZIP64 even for a 1.5 MB model: sizes and offsets saturated at 0xffffffff in the
+// central directory, the real values in the extra field id 1, and a ZIP64 end record found through its locator.
+function makeZip64(files) {
+  const enc = new TextEncoder(), local = [], central = [], M = 0xffffffff;
+  let off = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = enc.encode(name), raw = enc.encode(text), z = deflateRawSync(raw), crc = crc32(raw);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 45, true); h.setUint16(8, 8, true);
+    h.setUint32(14, crc, true); h.setUint32(18, z.length, true); h.setUint32(22, raw.length, true); h.setUint16(26, n.length, true);
+    const c = new DataView(new ArrayBuffer(46 + 28));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 45, true); c.setUint16(6, 45, true); c.setUint16(10, 8, true);
+    c.setUint32(16, crc, true); c.setUint32(20, M, true); c.setUint32(24, M, true); c.setUint16(28, n.length, true);
+    c.setUint16(30, 28, true); c.setUint32(42, M, true);
+    const x = new DataView(c.buffer, 46); // extra goes after the name: built here, spliced below
+    x.setUint16(0, 1, true); x.setUint16(2, 24, true);
+    x.setBigUint64(4, BigInt(raw.length), true); x.setBigUint64(12, BigInt(z.length), true); x.setBigUint64(20, BigInt(off), true);
+    local.push(new Uint8Array(h.buffer), n, z);
+    central.push(new Uint8Array(c.buffer, 0, 46), n, new Uint8Array(c.buffer, 46));
+    off += 30 + n.length + z.length;
+  }
+  const count = local.length / 3, cdSize = central.reduce((s, p) => s + p.length, 0);
+  const z64 = new DataView(new ArrayBuffer(56));
+  z64.setUint32(0, 0x06064b50, true); z64.setBigUint64(4, 44n, true); z64.setUint16(12, 45, true); z64.setUint16(14, 45, true);
+  z64.setBigUint64(24, BigInt(count), true); z64.setBigUint64(32, BigInt(count), true);
+  z64.setBigUint64(40, BigInt(cdSize), true); z64.setBigUint64(48, BigInt(off), true);
+  const loc = new DataView(new ArrayBuffer(20));
+  loc.setUint32(0, 0x07064b50, true); loc.setBigUint64(8, BigInt(off + cdSize), true); loc.setUint32(16, 1, true);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, count, true); e.setUint16(10, count, true);
+  e.setUint32(12, cdSize, true); e.setUint32(16, M, true);
+  return Buffer.concat([...local, ...central, new Uint8Array(z64.buffer), new Uint8Array(loc.buffer), new Uint8Array(e.buffer)]);
+}
+
+// Shape of the two exports microenh attached to Snapmaker/OrcaSlicer#1322 on 2026-12-04 (OpenSCAD, "color" material type):
+// ZIP64, one m:colorgroup with every colour, object pindex 0 ("Default", unused) and the real colour per triangle in p1.
+test('OpenSCAD colorgroup 3MF in ZIP64: colours come from the colorgroup, p1 picks them per triangle, unused Default stays out', async () => {
+  const tris = (p1s) => `<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/></vertices><triangles>${p1s.map((p) => `<triangle v1="0" v2="1" v3="2" p1="${p}"/>`).join('')}</triangles></mesh>`;
+  const model = `<model xmlns:m="http://schemas.microsoft.com/3dmanufacturing/material/2015/02"><resources><m:colorgroup id="1"><m:color color="#F9D72CFF"/><m:color color="#FFFFFFFF"/><m:color color="#00AE42FF"/></m:colorgroup>`
+    + `<object id="2" type="model" pid="1" pindex="0">${tris([1, 1, 2])}</object></resources></model>`;
+  for (const zip of [makeZip, makeZip64]) {
+    const r = await parse3mf(zip({ '3D/3dmodel.model': model }));
+    assert.equal(r.source, 'colorgroup');
+    assert.deepEqual(r.palette.map((c) => c.hex), ['#F9D72C', '#FFFFFF', '#00AE42']);
+    assert.deepEqual(r.palette.map((c) => c.area), [0, 100, 50]);
+    assert.deepEqual(r.palette.map((c) => c.used), [false, true, true]);
+  }
+});

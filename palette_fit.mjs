@@ -93,7 +93,7 @@ export function paintStates(hex, weights) {
   return states;
 }
 
-/** -> { palette: [{index, hex, uses, painted, used}], painted, source: 'project_settings' | 'basematerials' | 'none' } */
+/** -> { palette: [{index, hex, uses, painted, used}], painted, source: 'project_settings' | 'basematerials' | 'colorgroup' | 'none' } */
 export async function parse3mf(data) {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   const zip = listZip(bytes);
@@ -109,9 +109,11 @@ export async function parse3mf(data) {
   const settings = await text('Metadata/project_settings.config');
   let hexes = settings ? JSON.parse(settings).filament_colour ?? [] : [];
   if (!hexes.length) { source = 'basematerials'; hexes = [...main.matchAll(/<base\b[^>]*\bdisplaycolor="([^"]+)"/g)].map((m) => m[1]); }
+  // OpenSCAD's "color" export: one m:colorgroup holding every colour, picked by the same pid/pindex/p1
+  if (!hexes.length) { source = 'colorgroup'; hexes = [...main.matchAll(/<(?:m:)?color\b[^>]*\bcolor="([^"]+)"/g)].map((m) => m[1]); }
   // core-spec 3MF (PrusaSlicer, OpenSCAD, Fusion): the object's pid/pindex and the triangle's pid/p1 pick the base material
   // shortcut: one <basematerials> group assumed (pid is not resolved), resolve it when a file with two groups shows up
-  const base = source === 'basematerials';
+  const base = source === 'basematerials' || source === 'colorgroup';
   let mats = false; // some object or face names a base material
   const onFaces = new Set(); // filaments painted on at least one face
   let plain = 0; // faces (or leaves) left to the part's own extruder
@@ -126,7 +128,8 @@ export async function parse3mf(data) {
       for (const m of o[2].matchAll(/<triangle\b([^>]*)>/g)) {
         const a = triArea(v, m[1]);
         const pc = /(?:paint_color|mmu_segmentation)="([0-9A-Fa-f]+)"/.exec(m[1]);
-        const p1 = base && /\bpid="/.test(m[1]) ? +(/\bp1="(\d+)"/.exec(m[1])?.[1] ?? 0) + 1 : 0;
+        // a triangle with p1 but no pid takes the object's pid (3MF core spec)
+        const p1 = base && (/\bpid="/.test(m[1]) || (/\bp1="/.test(m[1]) && /\bpid="/.test(o[1]))) ? +(/\bp1="(\d+)"/.exec(m[1])?.[1] ?? 0) + 1 : 0;
         if (p1) mats = true;
         if (!pc) { plain++; add(p1 || ext, a); continue; }
         const w = []; // fraction of the face under each leaf
@@ -251,7 +254,7 @@ export async function fit(bytes, spoolsText, slots = SLOTS) {
 }
 
 export function planText(r) {
-  if (!r.palette.length) return 'No colours found in this 3MF (no project_settings.config and no basematerials).';
+  if (!r.palette.length) return 'No colours found in this 3MF (no project_settings.config and no basematerials or colorgroup).';
   const n = (x) => x.toFixed(2);
   const out = [`Palette: ${r.palette.length} colours, ${r.palette.filter((c) => c.used).length} used (source: ${r.source}${r.painted ? `, ${r.palette.filter((c) => c.painted).length} painted on faces` : ''})`];
   for (const c of r.palette) out.push(`  ${c.index}  ${c.hex}  ${c.used ? 'used' : 'unused'}${c.uses ? ` (${c.uses} part${c.uses === 1 ? '' : 's'})` : ''}${c.area ? `  ${cm2(c.area)}` : ''}`);
