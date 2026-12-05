@@ -44,7 +44,7 @@ Spool assignment is exact (brute force over the six nearest spools per slot) for
 ## What it does not do
 
 - No 3D preview. You get tables, not a render.
-- Painted faces are read per filament, not per part: a part whose extruder is set in `model_settings.config` counts as used while any face in the file is unpainted, even if that one part is painted over entirely.
+- A mesh that is in the archive is counted on its own faces: if that mesh is painted over entirely, its extruder is not kept just because another part is still bare. A part listed in `model_settings.config` whose mesh was not in the archive still counts while any face in the file is unpainted.
 - dE00 is computed on the nominal hex in the file, not on the measured filament. Two PLA spools with the same hex can still print differently.
 - Only `.3mf` input. STL has no colour.
 

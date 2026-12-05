@@ -117,23 +117,32 @@ export async function parse3mf(data) {
   let mats = false; // some object or face names a base material
   const onFaces = new Set(); // filaments painted on at least one face
   let plain = 0; // faces (or leaves) left to the part's own extruder
+  const meshStat = new Map(); // object id -> { faces, plain }; a fully painted mesh must not inherit another part's bare faces
   const area = new Map(); // filament -> mm² of surface it prints
   const add = (f, a) => area.set(f, (area.get(f) ?? 0) + a);
   const scan = (xml) => {
     for (const o of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
+      const id = /\bid="(\d+)"/.exec(o[1])?.[1];
       const pi = base && /\bpid="/.test(o[1]) ? +(/\bpindex="(\d+)"/.exec(o[1])?.[1] ?? 0) + 1 : 0;
       if (pi) mats = true;
-      const ext = own.get(/\bid="(\d+)"/.exec(o[1])?.[1]) ?? (pi || 1);
+      const ext = own.get(id) ?? (pi || 1);
       const v = [...o[2].matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => [+m[1], +m[2], +m[3]]);
+      let faces = 0, bare = 0;
       for (const m of o[2].matchAll(/<triangle\b([^>]*)>/g)) {
         const a = triArea(v, m[1]);
         const pc = /(?:paint_color|mmu_segmentation)="([0-9A-Fa-f]+)"/.exec(m[1]);
         // a triangle with p1 but no pid takes the object's pid (3MF core spec)
         const p1 = base && (/\bpid="/.test(m[1]) || (/\bp1="/.test(m[1]) && /\bpid="/.test(o[1]))) ? +(/\bp1="(\d+)"/.exec(m[1])?.[1] ?? 0) + 1 : 0;
         if (p1) mats = true;
-        if (!pc) { plain++; add(p1 || ext, a); continue; }
+        faces++;
+        if (!pc) { plain++; bare++; add(p1 || ext, a); continue; }
         const w = []; // fraction of the face under each leaf
-        paintStates(pc[1], w).forEach((s, k) => { s ? onFaces.add(s) : plain++; add(s || ext, a * w[k]); });
+        paintStates(pc[1], w).forEach((s, k) => { s ? onFaces.add(s) : (plain++, bare++); add(s || ext, a * w[k]); });
+      }
+      if (id && faces) {
+        const s = meshStat.get(id) ?? { faces: 0, plain: 0 };
+        s.faces += faces; s.plain += bare;
+        meshStat.set(id, s);
       }
     }
   };
@@ -141,8 +150,14 @@ export async function parse3mf(data) {
   for (const name of zip.keys()) if (/^3D\/Objects\/.*\.model$/.test(name)) scan(await text(name));
   const painted = onFaces.size > 0;
   if (!hexes.length) return { palette: [], painted, source: 'none' };
-  // shortcut: a part's own extruder counts as used whenever any face anywhere is unpainted (not per part); refine if a user hits it
-  const byPart = (i) => (plain > 0 || !painted) && (!uses.size || uses.has(i));
+  // A mesh we actually read is judged on its own faces. A part listed in model_settings whose mesh
+  // was not in the archive still counts while any face in the file is unpainted.
+  const byPart = (i) => {
+    const ids = [...own.entries()].filter(([, ext]) => ext === i).map(([id]) => id);
+    const known = ids.filter((id) => (meshStat.get(id)?.faces ?? 0) > 0);
+    if (known.length) return known.some((id) => meshStat.get(id).plain > 0);
+    return (plain > 0 || !painted) && (!uses.size || uses.has(i));
+  };
   // a filament with surface is used whatever model_settings says: the unpainted faces of an object with no extruder print in filament 1
   const palette = hexes.map((hex, i) => ({ index: i + 1, hex: normHex(hex), uses: uses.get(i + 1) ?? 0, area: area.get(i + 1) ?? 0, painted: onFaces.has(i + 1), used: onFaces.has(i + 1) || (area.get(i + 1) ?? 0) > 0 || (!mats && byPart(i + 1)) }));
   return { palette, painted, source };

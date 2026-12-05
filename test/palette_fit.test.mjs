@@ -167,6 +167,20 @@ test('painted 3MF: a filament painted on a face is used even with no part on it'
   assert.deepEqual(palette.filter((c) => c.used).map((c) => c.index), [1, 2, 3, 4, 5, 6]); // 4 joins the parts' extruders
 });
 
+test('painted 3MF: a part painted over entirely does not stay used because another part is bare', async () => {
+  const files = demoFiles();
+  files['Metadata/model_settings.config'] = '<?xml version="1.0"?><config>'
+    + '<object id="1"><metadata key="extruder" value="1"/></object>'
+    + '<object id="2"><metadata key="extruder" value="2"/></object></config>';
+  const mesh = '<mesh><vertices><vertex x="0" y="0" z="0"/><vertex x="10" y="0" z="0"/><vertex x="0" y="10" z="0"/></vertices><triangles>';
+  files['3D/3dmodel.model'] = '<?xml version="1.0"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>'
+    + `<object id="1" type="model">${mesh}<triangle v1="0" v2="2" v3="1"/></triangles></mesh></object>`
+    + `<object id="2" type="model">${mesh}<triangle paint_color="1C" v1="0" v2="2" v3="1"/></triangles></mesh></object>`
+    + '</resources><build><item objectid="1"/><item objectid="2"/></build></model>';
+  const { palette } = await parse3mf(makeZip(files));
+  assert.deepEqual(palette.filter((c) => c.used).map((c) => c.index), [1, 4]); // bare part keeps 1; painted part is filament 4, not its own extruder 2
+});
+
 test('painted 3MF: when every face is painted, only the painted filaments are used', async () => {
   const bytes = paintedDemo(['8', '1C', '8', encodePaint([2, 4, 2])]);
   writeFileSync(`${HERE}../examples/painted-demo.3mf`, bytes); // CLI demo of a fully painted model
