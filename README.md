@@ -21,6 +21,14 @@ node cli.mjs model.3mf spools.txt
 node cli.mjs model.3mf spools.txt --json
 ```
 
+Write the file the U1 can take in one job (`--out`): same geometry, every filament moved to the slot of the colour it was folded into (painted faces, part extruders and the per-filament settings), slot colours set to the chosen spools. Open it in Snapmaker Orca and slice as usual.
+
+```
+node cli.mjs model.3mf spools.txt --out model_u1.3mf
+```
+
+Checked on the real OOglees Santa below: rewritten with its 4 colours, every surface comes back unchanged (60.2, 17.1, 156.5 and 31.5 cm²); folded to 3 slots, black goes into red and the red slot reads 77.3 cm² = 60.2 + 17.1, total 265.35 cm² in and out. Limits: only Bambu Studio / OrcaSlicer project files (with `Metadata/project_settings.config`) are rewritten, plain basematerials/OpenSCAD files are refused with a message; the output is stored uncompressed (bigger than the input); I have not sliced a rewritten file on a U1 yet, so a before/after print report on the forum topic helps.
+
 Try it with the bundled demo:
 
 ```
@@ -44,6 +52,7 @@ Spool assignment is exact (brute force over the six nearest spools per slot) for
 ## What it does not do
 
 - No 3D preview. You get tables, not a render.
+- `--out` is CLI only for now; the web page gives the plan, not the file.
 - A mesh that is in the archive is counted on its own faces: if that mesh is painted over entirely, its extruder is not kept just because another part is still bare. A part listed in `model_settings.config` whose mesh was not in the archive still counts while any face in the file is unpainted.
 - dE00 is computed on the nominal hex in the file, not on the measured filament. Two PLA spools with the same hex can still print differently.
 - Only `.3mf` input. STL has no colour.

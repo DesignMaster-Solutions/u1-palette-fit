@@ -1,5 +1,5 @@
 // U1 Palette Fit: read a 3MF palette, reduce it to the printer's slots, map slots to the owner's spools by CIEDE2000.
-import { listZip } from './zip.mjs';
+import { listZip, writeZip } from './zip.mjs';
 
 export const SLOTS = 4;
 
@@ -265,7 +265,67 @@ export async function fit(bytes, spoolsText, slots = SLOTS) {
   const model = await parse3mf(bytes);
   if (!model.palette.length) return { ...model, merges: [], plan: [] };
   const { kept, merges } = reduceTo(model.palette.filter((c) => c.used), slots);
-  return { ...model, merges, plan: assign(kept, parseSpools(spoolsText)) };
+  return { ...model, merges, plan: assign(kept, parseSpools(spoolsText)).map((p, i) => ({ ...p, index: kept[i].index })) };
+}
+
+/**
+ * Same tree as paintStates, re-serialized with every leaf state s > 0 replaced by map(s). State 0 (the part's own
+ * extruder) stays 0. Output digits are upper case, as libslic3r writes them.
+ */
+export function remapPaint(hex, map) {
+  const bits = [];
+  for (let i = hex.length - 1; i >= 0; i--) { const d = parseInt(hex[i], 16); for (let b = 0; b < 4; b++) bits.push((d >> b) & 1); }
+  let p = 0;
+  const out = [];
+  const read = (n) => { if (p + n > bits.length) throw new Error('paint_color: truncated'); let v = 0; for (let b = 0; b < n; b++) v |= bits[p++] << b; return v; };
+  const put = (v, n) => { for (let b = 0; b < n; b++) out.push((v >> b) & 1); };
+  const walk = () => {
+    const split = read(2); put(split, 2);
+    if (split) { put(read(2), 2); for (let c = 0; c <= split; c++) walk(); return; }
+    let n = read(2);
+    if (n === 3) { n = 3 + read(4); if (n === 18) n = 18 + read(4); }
+    const s = n ? map(n) : 0;
+    if (s < 3) put(s, 2); else if (s < 18) { put(3, 2); put(s - 3, 4); } else { put(3, 2); put(15, 4); put(s - 18, 4); }
+  };
+  walk();
+  while (out.length % 4) out.push(0);
+  let s = '';
+  for (let i = out.length - 4; i >= 0; i -= 4) s += (out[i] | (out[i + 1] << 1) | (out[i + 2] << 2) | (out[i + 3] << 3)).toString(16).toUpperCase();
+  return s;
+}
+
+/**
+ * The 3MF rewritten to the plan's slots: filament n becomes the slot of the colour it was merged into, in the
+ * painted faces, in model_settings extruders and in every per-filament array of project_settings; slot colours
+ * become the chosen spool (or the model colour when no spool is in reach). Geometry is untouched.
+ * shortcut: Bambu/Orca project files only (project_settings.config); basematerials/colorgroup files are not rewritten yet.
+ */
+export async function remap3mf(bytes, r) {
+  if (r.source !== 'project_settings') throw new Error('writing a 4-slot 3MF needs a Bambu Studio / OrcaSlicer project (Metadata/project_settings.config)');
+  const n = r.palette.length, slots = r.plan.map((p) => p.index);
+  const into = new Map(r.merges.map((m) => [m.from.index, m.into.index]));
+  const slotOf = (f) => { const seen = new Set(); while (into.has(f) && !seen.has(f)) { seen.add(f); f = into.get(f); } const k = slots.indexOf(f); return k < 0 ? 1 : k + 1; }; // unused filament prints nothing: slot 1
+  const zip = listZip(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
+  const dec = new TextDecoder(), enc = new TextEncoder(), files = [];
+  for (const [name, e] of zip) {
+    let data = await e.read();
+    if (/\.model$/.test(name)) data = enc.encode(dec.decode(data).replace(/(paint_color|mmu_segmentation)="([0-9A-Fa-f]+)"/g, (_, k, h) => `${k}="${remapPaint(h, slotOf)}"`));
+    else if (name === 'Metadata/model_settings.config') data = enc.encode(dec.decode(data).replace(/(<metadata key="extruder" value=")(\d+)"/g, (_, a, v) => `${a}${slotOf(+v)}"`));
+    else if (name === 'Metadata/project_settings.config') {
+      const cfg = JSON.parse(dec.decode(data));
+      // shortcut: any array as long as the palette is per filament; flush matrix/vector handled by shape, other N-shaped keys pass unchanged
+      for (const [k, v] of Object.entries(cfg)) {
+        if (!Array.isArray(v)) continue;
+        if (k === 'flush_volumes_matrix' && v.length === n * n) cfg[k] = slots.flatMap((a) => slots.map((b) => v[(a - 1) * n + b - 1]));
+        else if (k === 'flush_volumes_vector' && v.length === 2 * n) cfg[k] = slots.flatMap((a) => [v[2 * (a - 1)], v[2 * (a - 1) + 1]]);
+        else if (v.length === n) cfg[k] = slots.map((i) => v[i - 1]);
+      }
+      cfg.filament_colour = r.plan.map((p) => p.spool?.hex ?? p.modelHex);
+      data = enc.encode(JSON.stringify(cfg, null, 4));
+    }
+    files.push([name, data]);
+  }
+  return writeZip(files);
 }
 
 export function planText(r) {

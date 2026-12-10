@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { deltaE00, hexToLab, parse3mf, parseSpools, reduceTo, assign, paintStates, planText, fit, NO_MATCH } from '../palette_fit.mjs';
+import { deltaE00, hexToLab, parse3mf, parseSpools, reduceTo, assign, paintStates, planText, fit, NO_MATCH, remapPaint, remap3mf } from '../palette_fit.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 
@@ -382,4 +382,43 @@ test('OpenSCAD colorgroup 3MF in ZIP64: colours come from the colorgroup, p1 pic
     assert.deepEqual(r.palette.map((c) => c.area), [0, 100, 50]);
     assert.deepEqual(r.palette.map((c) => c.used), [false, true, true]);
   }
+});
+
+// --- writing the 4-slot 3MF (R1088): a file with more colours than slots comes back as a file the U1 can take in one job
+test('remapPaint: identity keeps every painted string, a map rewrites only the leaves', () => {
+  for (const h of ['8', '1C', '1C89', '0C', '4']) assert.equal(remapPaint(h, (s) => s), h);
+  assert.deepEqual(paintStates(remapPaint('1C89', (s) => (s === 2 ? 1 : s))), paintStates('1C89').map((s) => (s === 2 ? 1 : s)));
+  const big = remapPaint('8', () => 20); // escape twice (state >= 18) and back
+  assert.deepEqual(paintStates(big), [20]);
+  assert.equal(remapPaint(big, () => 2), '8');
+  assert.deepEqual(paintStates(remapPaint('8', () => 7)), [7]); // single escape (3..17)
+});
+
+test('remap3mf: six colours fold to four filaments, colours become the spools, surface is kept', async () => {
+  const bytes = readFileSync(`${HERE}../examples/six-colour-demo.3mf`);
+  const spools = readFileSync(`${HERE}../examples/spools.txt`, 'utf8');
+  const r = await fit(bytes, spools);
+  const out = await parse3mf(await remap3mf(bytes, r));
+  assert.equal(out.palette.length, r.plan.length);
+  assert.ok(out.palette.length <= 4);
+  assert.deepEqual(out.palette.map((c) => c.hex), r.plan.map((p) => (p.spool?.hex ?? p.modelHex).toUpperCase()));
+  const sum = (p) => p.reduce((s, c) => s + c.area, 0);
+  assert.ok(Math.abs(sum(out.palette) - sum(r.palette)) < 1e-6);
+  const again = await fit(await remap3mf(bytes, r), spools);
+  assert.equal(again.merges.length, 0); // it already fits
+});
+
+test('remap3mf: painted faces move to the slot of their colour', async () => {
+  const bytes = readFileSync(`${HERE}../examples/painted-demo.3mf`);
+  const r = await fit(bytes, readFileSync(`${HERE}../examples/spools.txt`, 'utf8'));
+  const w = await remap3mf(bytes, r);
+  const out = await parse3mf(w);
+  assert.equal(out.palette.length, 2);
+  assert.ok(Math.abs(out.palette[0].area - r.palette[1].area) < 1e-6); // filament 2 -> T1
+  assert.ok(Math.abs(out.palette[1].area - r.palette[3].area) < 1e-6); // filament 4 -> T2
+  assert.ok(out.palette.every((c) => c.painted));
+});
+
+test('remap3mf refuses a file it cannot rewrite instead of writing a broken one', async () => {
+  await assert.rejects(remap3mf(new Uint8Array(), { source: 'basematerials', palette: [], plan: [], merges: [] }), /project_settings/);
 });
