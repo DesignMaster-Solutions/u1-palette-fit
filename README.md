@@ -27,7 +27,7 @@ Write the file the U1 can take in one job (`--out`): same geometry, every filame
 node cli.mjs model.3mf spools.txt --out model_u1.3mf
 ```
 
-Checked on the real OOglees Santa below: rewritten with its 4 colours, every surface comes back unchanged (60.2, 17.1, 156.5 and 31.5 cm²); folded to 3 slots, black goes into red and the red slot reads 77.3 cm² = 60.2 + 17.1, total 265.35 cm² in and out. Limits: only Bambu Studio / OrcaSlicer project files (with `Metadata/project_settings.config`) are rewritten, plain basematerials/OpenSCAD files are refused with a message; the output is stored uncompressed (bigger than the input); I have not sliced a rewritten file on a U1 yet, so a before/after print report on the forum topic helps.
+Checked on the real OOglees Santa below: rewritten with its 4 colours, every surface comes back unchanged (60.2, 17.1, 156.5 and 31.5 cm²); folded to 3 slots, black goes into red and the red slot reads 77.3 cm² = 60.2 + 17.1, total 265.35 cm² in and out. Limits: only Bambu Studio / OrcaSlicer project files (with `Metadata/project_settings.config`) are rewritten, plain basematerials/OpenSCAD files are refused with a message; the output is stored uncompressed (bigger than the input); the rewritten Santa (4 slots, and folded to 3) slices with rc 0 in the official Snapmaker Orca 2.4.2-alpha, each slot a separate tool and no T3 in the folded file ([evidence](docs/evidence/slice-snapmaker-orca-2.4.2.md)), but nobody has printed one on a U1 yet, so a before/after print report on the forum topic helps.
 
 Try it with the bundled demo:
 
