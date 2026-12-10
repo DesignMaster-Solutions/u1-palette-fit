@@ -58,7 +58,7 @@
     </section>
   </div>
 
-  <div class="row"><button id="fit">Fit</button><button id="copy" class="ghost" hidden>Copy plan as text</button><span id="error" role="alert"></span></div>
+  <div class="row"><button id="fit">Fit</button><button id="copy" class="ghost" hidden>Copy plan as text</button><button id="download" class="ghost" hidden>Download 4-slot 3MF</button><span id="error" role="alert"></span></div>
 
   <div id="out" hidden>
     <h2>Palette</h2><p class="muted" id="palette-note"></p><table id="palette"></table>
@@ -69,14 +69,14 @@
   <footer>GPL-3.0. Source and CLI: <a href="https://github.com/designmaster-solutions/u1-palette-fit">github.com/designmaster-solutions/u1-palette-fit</a>. dE00 under 2 is hard to see, 2 to 5 is visible side by side, over 5 is clearly different; over 25 nothing on your shelf is that colour family, so the slot is reported as "no spool in reach" instead of getting a wrong spool.</footer>
 </main>
 <script type="module">
-import { fit, planText, cm2, NO_MATCH } from './palette_fit.mjs';
+import { fit, planText, cm2, NO_MATCH, remap3mf } from './palette_fit.mjs';
 import * as snapmaker from './snapmaker_filaments.mjs';
 import * as bambu from './bambu_filaments.mjs';
 const VENDORS = { Snapmaker: snapmaker, 'Bambu Lab': bambu };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sw = (hex) => `<span class="sw" style="background:${esc(hex)}"></span><code>${esc(hex)}</code>`;
-let modelBytes = null, result = null;
+let modelBytes = null, modelName = 'model.3mf', result = null;
 
 const spools = $('#spools');
 spools.value = localStorage.getItem('u1-palette-fit.spools') ?? '';
@@ -99,7 +99,7 @@ $('#preset').innerHTML = Object.entries(VENDORS).map(([vendor, { LINES }]) => Ob
 $('#add-preset').addEventListener('click', () => { const [vendor, line, name] = $('#preset').value.split('|'); addLines(VENDORS[vendor].spoolLines(line, name)); });
 
 const drop = $('#drop');
-async function load(file) { modelBytes = new Uint8Array(await file.arrayBuffer()); $('#file-name').textContent = file.name; $('#error').textContent = ''; }
+async function load(file) { modelBytes = new Uint8Array(await file.arrayBuffer()); $('#file-name').textContent = modelName = file.name; $('#error').textContent = ''; }
 $('#model').addEventListener('change', (e) => e.target.files[0] && load(e.target.files[0]));
 drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
 drop.addEventListener('dragleave', () => drop.classList.remove('over'));
@@ -114,9 +114,17 @@ $('#fit').addEventListener('click', async () => {
   } catch (err) { $('#error').textContent = err.message; }
 });
 $('#copy').addEventListener('click', () => navigator.clipboard.writeText(planText(result)));
+$('#download').addEventListener('click', async () => {
+  $('#error').textContent = '';
+  try {
+    const url = URL.createObjectURL(new Blob([await remap3mf(modelBytes, result)], { type: 'model/3mf' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: modelName.replace(/(\.3mf)?$/i, '_u1.3mf') });
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (err) { $('#error').textContent = err.message; }
+});
 
 function render(r) {
-  $('#out').hidden = false; $('#copy').hidden = false;
+  $('#out').hidden = false; $('#copy').hidden = false; $('#download').hidden = r.source !== 'project_settings';
   const n = (x) => x.toFixed(2);
   $('#palette-note').textContent = r.palette.length
     ? `${r.palette.length} colours, ${r.palette.filter((c) => c.used).length} used (source: ${r.source}${r.painted ? `; ${r.palette.filter((c) => c.painted).length} painted on faces` : ''})`
