@@ -1,0 +1,87 @@
+{
+ "brand": "U1 Palette Fit · Design Master Solutions LLC",
+ "voice": "alan",
+ "lang": "en",
+ "bg": "#14161a",
+ "accent": "#3ec28f",
+ "out": "demo.mp4",
+ "scenes": [
+  {
+   "title": "Which of my spools go in the four U1 slots?",
+   "shots": [
+    "c-matte-plan.png"
+   ],
+   "lines": [
+    "Real Snapmaker Space 3MF",
+    "Snapmaker Matte PLA line",
+    "3 exact matches",
+    "Red at dE00 5.09"
+   ],
+   "say": "You downloaded a four colour Santa for your U1. Which of your spools go in the four slots? With the Snapmaker Matte PLA line, Palette Fit finds three exact matches, and Engine Red at delta E five."
+  },
+  {
+   "title": "Drop the 3MF, list your spools",
+   "shots": [
+    "c-loaded.png"
+   ],
+   "lines": [
+    "Paste name,#hex",
+    "or a Spoolman export",
+    "or a whole Snapmaker",
+    "or Bambu Lab line",
+    "Nothing is uploaded"
+   ],
+   "say": "Drop the 3MF and list the spools you own, or pick a whole Snapmaker or Bambu Lab line by name. It all runs in your browser."
+  },
+  {
+   "title": "No white spool? It says so",
+   "shots": [
+    "c-zoe-plan.png"
+   ],
+   "lines": [
+    "A real tester's 4 spools",
+    "White: no spool in reach",
+    "nearest yellow, dE00 30.5"
+   ],
+   "say": "Now, the four spools a community tester really had. For the white, there is nothing close. So the plan says no spool in reach, instead of putting red in the white slot."
+  },
+  {
+   "title": "Download the 4-slot 3MF",
+   "shots": [
+    "c-download.png"
+   ],
+   "lines": [
+    "Painted faces, extruders",
+    "and per-filament settings",
+    "rewritten to the plan",
+    "in the browser"
+   ],
+   "say": "Download four slot 3MF writes the project with the plan applied: painted faces, extruders, and per filament settings."
+  },
+  {
+   "title": "Sliced in Snapmaker Orca 2.4.2-alpha",
+   "mono": [
+    "$ AppRun --slice 0 santa_u1.3mf",
+    "rc 0  result.json: Success, 97,888 triangles",
+    "tools: T0 56  T1 33  T2 104  T3 74   263 changes",
+    "extruder_colour #FF0000;#000000;#FFFFFF;#FFFF00",
+    "",
+    "$ AppRun --slice 0 santa_u1_3slots.3mf   (black folded into red)",
+    "rc 0  tools: T0 68  T1 93  T2 85   no T3"
+   ],
+   "lines": [
+    "Not printed on a U1 yet"
+   ],
+   "say": "The rewritten file slices in the official Snapmaker Orca with return code zero and four tools. Folded to three spools, it still slices, and the fourth tool never appears. It has not been printed on a U1 yet."
+  },
+  {
+   "title": "Try it",
+   "lines": [
+    "designmaster-solutions.github.io/u1-palette-fit",
+    "github.com/designmaster-solutions/u1-palette-fit  (GPL-3.0)",
+    "Snapmaker forum topic 44138"
+   ],
+   "say": "Palette Fit is open source. Try it on the page, or run the same plan from the command line."
+  }
+ ]
+}

@@ -2,3 +2,8 @@
 examples/ooglees-santa/*.3mf
 *.bak
 node_modules/
+# demo_slides work files (narration and per-scene renders)
+docs/video/s*.aiff
+docs/video/s*.mp4
+docs/video/s*.png
+docs/video/demo.mp4
