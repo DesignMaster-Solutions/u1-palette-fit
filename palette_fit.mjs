@@ -120,6 +120,7 @@ export async function parse3mf(data) {
   const meshStat = new Map(); // object id -> { faces, plain }; a fully painted mesh must not inherit another part's bare faces
   const area = new Map(); // filament -> mm² of surface it prints
   const add = (f, a) => area.set(f, (area.get(f) ?? 0) + a);
+  const box = new Map(); // mesh object id -> [[xmin,xmax],[ymin,ymax],[zmin,zmax]] in its own coordinates
   const scan = (xml) => {
     for (const o of xml.matchAll(/<object\b([^>]*)>([\s\S]*?)<\/object>/g)) {
       const id = /\bid="(\d+)"/.exec(o[1])?.[1];
@@ -127,6 +128,7 @@ export async function parse3mf(data) {
       if (pi) mats = true;
       const ext = own.get(id) ?? (pi || 1);
       const v = [...o[2].matchAll(/<vertex x="([^"]+)" y="([^"]+)" z="([^"]+)"/g)].map((m) => [+m[1], +m[2], +m[3]]);
+      if (id && v.length) box.set(id, [0, 1, 2].map((k) => [Math.min(...v.map((p) => p[k])), Math.max(...v.map((p) => p[k]))]));
       let faces = 0, bare = 0;
       for (const m of o[2].matchAll(/<triangle\b([^>]*)>/g)) {
         const a = triArea(v, m[1]);
@@ -160,7 +162,34 @@ export async function parse3mf(data) {
   };
   // a filament with surface is used whatever model_settings says: the unpainted faces of an object with no extruder print in filament 1
   const palette = hexes.map((hex, i) => ({ index: i + 1, hex: normHex(hex), uses: uses.get(i + 1) ?? 0, area: area.get(i + 1) ?? 0, painted: onFaces.has(i + 1), used: onFaces.has(i + 1) || (area.get(i + 1) ?? 0) > 0 || (!mats && byPart(i + 1)) }));
-  return { palette, painted, source };
+  return { palette, painted, source, buried: buriedParts(main, own, box) };
+}
+
+/**
+ * Parts whose box sits inside the box of a part of another filament listed after them in the same object.
+ * Snapmaker Orca 2.4.2 gave the overlap to the later part: white letters inside a green body printed 0 g
+ * (Snapmaker/OrcaSlicer#1366), and 4.96 g with the body listed first. -> [{index, parts, of, under: [filaments]}]
+ * shortcut: boxes, not meshes, and translation only (rotation in the component transform is ignored);
+ * a hollow body with the part in its cavity is reported too. Upgrade to a mesh test if that shows up.
+ */
+function buriedParts(main, own, box) {
+  const hit = new Map(), total = new Map(), eps = 1e-3;
+  for (const o of main.matchAll(/<object\b[^>]*>([\s\S]*?)<\/object>/g)) {
+    const comps = [...o[1].matchAll(/<component\b([^>]*)\/?>/g)].map((m) => {
+      const id = /\bobjectid="(\d+)"/.exec(m[1])?.[1];
+      const t = (/\btransform="([^"]+)"/.exec(m[1])?.[1] ?? '').trim().split(/\s+/).map(Number).slice(9, 12);
+      const b = box.get(id);
+      return { ext: own.get(id), b: b && b.map(([lo, hi], k) => [lo + (t[k] || 0), hi + (t[k] || 0)]) };
+    }).filter((c) => c.ext && c.b);
+    comps.forEach((c, i) => {
+      total.set(c.ext, (total.get(c.ext) ?? 0) + 1);
+      const over = comps.slice(i + 1).find((d) => d.ext !== c.ext && c.b.every(([lo, hi], k) => lo >= d.b[k][0] - eps && hi <= d.b[k][1] + eps));
+      if (!over) return;
+      const h = hit.get(c.ext) ?? { parts: 0, under: new Set() };
+      h.parts++; h.under.add(over.ext); hit.set(c.ext, h);
+    });
+  }
+  return [...hit].map(([index, h]) => ({ index, parts: h.parts, of: total.get(index), under: [...h.under].sort() })).sort((a, b) => a.index - b.index);
 }
 
 /** mm² of one <triangle v1 v2 v3> over the mesh's vertex list; 0 when a vertex is missing. */
@@ -334,6 +363,8 @@ export function planText(r) {
   const out = [`Palette: ${r.palette.length} colours, ${r.palette.filter((c) => c.used).length} used (source: ${r.source}${r.painted ? `, ${r.palette.filter((c) => c.painted).length} painted on faces` : ''})`];
   for (const c of r.palette) out.push(`  ${c.index}  ${c.hex}  ${c.used ? 'used' : 'unused'}${c.uses ? ` (${c.uses} part${c.uses === 1 ? '' : 's'})` : ''}${c.area ? `  ${cm2(c.area)}` : ''}`);
   if (r.palette.some((c) => c.area)) out.push('  (cm² = surface of the faces printed in that filament, what you see; not weight, the slicer knows the grams)');
+  const hexOf = (i) => r.palette[i - 1]?.hex ?? `filament ${i}`;
+  for (const b of r.buried ?? []) out.push(`  ! ${hexOf(b.index)}: ${b.parts} of ${b.of} part${b.of === 1 ? '' : 's'} ${b.parts === 1 ? 'sits' : 'sit'} inside a ${b.under.map(hexOf).join('/')} part listed after ${b.parts === 1 ? 'it' : 'them'}. Snapmaker Orca 2.4.2 gives the overlap to the later part, so this colour can print 0 g: list the ${b.under.map(hexOf).join('/')} part first.`);
   out.push('', r.merges.length ? 'Merges (closest pairs folded to fit 4 slots):' : 'Merges: none');
   for (const m of r.merges) out.push(`  ${m.from.hex} -> ${m.into.hex}  dE00 ${n(m.deltaE)} (${m.label})${m.area ? `, ${cm2(m.area)} repainted` : ''}`);
   out.push('', 'Slot plan:');

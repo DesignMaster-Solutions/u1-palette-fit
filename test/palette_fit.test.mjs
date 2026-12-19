@@ -422,3 +422,29 @@ test('remap3mf: painted faces move to the slot of their colour', async () => {
 test('remap3mf refuses a file it cannot rewrite instead of writing a broken one', async () => {
   await assert.rejects(remap3mf(new Uint8Array(), { source: 'basematerials', palette: [], plan: [], merges: [] }), /project_settings/);
 });
+
+// Snapmaker/OrcaSlicer#1366: white letters modelled inside a green body that comes later in the part list.
+// Sliced in Snapmaker Orca 2.4.2: white 0.00 g; with the body listed first, 4.96 g.
+const box = (id, [x0, y0, z0], [x1, y1, z1]) => {
+  const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
+  const t = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+  return `<object id="${id}" type="model"><mesh><vertices>${v.map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join('')}</vertices><triangles>${t.map(([a, b, c]) => `<triangle v1="${a}" v2="${b}" v3="${c}"/>`).join('')}</triangles></mesh></object>`;
+};
+const inlay = (bodyFirst) => {
+  const comps = [['1', 'letter'], ['2', 'body']];
+  if (bodyFirst) comps.reverse();
+  return makeZip({
+    '3D/3dmodel.model': `<model><resources><object id="9" type="model"><components>${comps.map(([id]) => `<component p:path="/3D/Objects/o.model" objectid="${id}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>`).join('')}</components></object></resources><build><item objectid="9"/></build></model>`,
+    '3D/Objects/o.model': `<model><resources>${box(1, [-5, -5, 1.5], [5, 5, 2.3])}${box(2, [-30, -40, -2.3], [30, 40, 2.3])}</resources></model>`,
+    'Metadata/model_settings.config': `<config><object id="9"><metadata key="extruder" value="0"/>${comps.map(([id]) => `<part id="${id}" subtype="normal_part"><metadata key="extruder" value="${id === '1' ? 2 : 4}"/></part>`).join('')}</object></config>`,
+    'Metadata/project_settings.config': JSON.stringify({ filament_colour: ['#1A1A1A', '#FFFFFF', '#FFFF00', '#00FF00'] }),
+  });
+};
+
+test('a part inside a later part of another filament is reported as buried (#1366); body listed first is not', async () => {
+  const r = await fit(inlay(false), 'w,#FFFFFF\ng,#00FF00');
+  assert.deepEqual(r.buried, [{ index: 2, parts: 1, of: 1, under: [4] }]);
+  assert.match(planText(r), /#FFFFFF: 1 of 1 part sits inside a #00FF00 part listed after it/);
+  const ok = await fit(inlay(true), 'w,#FFFFFF\ng,#00FF00');
+  assert.deepEqual(ok.buried, []);
+});

@@ -49,6 +49,8 @@ Each filament also gets the surface it prints, in mm² (cm² on screen): the are
 
 Merges use that surface. A pair under dE00 2 (nobody can tell them apart) folds first whatever its size; above that the cost is dE00 times the surface that changes colour, so a 2 mm detail folds before a whole body, and the plan says how many cm² are repainted. When no surface is known (a file with no mesh we can read) merges fall back to the closest pair by dE00, keeping the colour with more parts, then the lower palette index.
 
+Buried parts. A part whose box sits inside a part of another filament listed after it in the same object gets a `!` line. Snapmaker Orca 2.4.2 gives the overlap to the later part: in the project attached to Snapmaker/OrcaSlicer#1366 (six bells, 28 white letter parts inlaid in each green body) white slices to 0.00 g as the file comes, and to 4.96 g once the body is listed first. The check uses boxes and the component's translation, so a part sitting in the cavity of a hollow body is flagged too.
+
 Spool assignment is exact (brute force over the six nearest spools per slot) for up to four slots, greedy beyond that.
 
 ## What it does not do
