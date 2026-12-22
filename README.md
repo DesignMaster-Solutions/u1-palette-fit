@@ -2,9 +2,21 @@
 
 [![ci](https://github.com/DesignMaster-Solutions/u1-palette-fit/actions/workflows/ci.yml/badge.svg)](https://github.com/DesignMaster-Solutions/u1-palette-fit/actions/workflows/ci.yml) `node --test` on every push, Node 20/22/24
 
-Maps the colour palette of a downloaded multicolour 3MF onto the four slots of a Snapmaker U1, using the filament spools you actually own. Runs in the browser or from the command line, with no dependencies.
+You downloaded a multicolour model, your shelf has other colours, and the U1 holds four spools. U1 Palette Fit tells you which of your spools go in which slot, and says so when none of them fits, before you print. It reads the 3MF and runs in the browser or from the command line, with no dependencies.
 
 Demo video (75 s): https://youtu.be/MSwfx5TIhws ([docs/demo.mp4](docs/demo.mp4)). Recorded on the live page with the Snapmaker Space Santa from `examples/ooglees-santa`: the Snapmaker Matte PLA line gets three exact matches and Engine Red at dE00 5.09; the four spools a community tester had leave the white with "no spool in reach"; then Download 4-slot 3MF and the slice in Snapmaker Orca 2.4.2-alpha ([evidence](docs/evidence/slice-snapmaker-orca-2.4.2.md)). Source of the video: `docs/video/demo.json`.
+
+## Tested by someone else, and what changed
+
+On 9 November 2026 Zoe_M, from Snapmaker's Community Team, ran the tool on a real file, the OOglees Santa, with four spools ([their post](https://forum.snapmaker.com/t/44138/2)). They reported three problems. All three were fixed the same day:
+
+| What Zoe_M reported | What the tool does now |
+| --- | --- |
+| "I'm nor sure the RGB value of each color." | You pick a spool by name: 120 colours from the Snapmaker store ([9317172](https://github.com/DesignMaster-Solutions/u1-palette-fit/commit/9317172)), and Bambu Lab lines since 1 December. |
+| "Why it said used? No but there are numbers next to it?" | It was a bug. The red body prints in filament 1 without the file naming it, so the tool called it unused. Fixed in [66fb092](https://github.com/DesignMaster-Solutions/u1-palette-fit/commit/66fb092), with a test built from that case. |
+| With a dE00 far above 5, "maybe the slot plan is not supposed to give the following recommendation?" | A colour with nothing close gets "no spool in reach". On those four spools that is the white, the largest surface of the model (156.5 cm²). The red, at dE00 11.9, still gets the red spool, with the number shown. |
+
+This was a test of the plan on screen. Nobody has reported a print made from it yet.
 
 ## Why
 
