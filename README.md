@@ -1,5 +1,7 @@
 # U1 Palette Fit
 
+**Community voting is open until 3 January 2027, 23:59 UTC.** If this tool is useful to you, you can vote for it (card #44138) in the [Cash Fund gallery](https://app.easypromosapp.com/gallery/3055899/426629). One ballot per person, 10 different projects, email confirmation required.
+
 [![ci](https://github.com/DesignMaster-Solutions/u1-palette-fit/actions/workflows/ci.yml/badge.svg)](https://github.com/DesignMaster-Solutions/u1-palette-fit/actions/workflows/ci.yml) `node --test` on every push, Node 20/22/24
 
 You downloaded a multicolour model, your shelf has other colours, and the U1 holds four spools. U1 Palette Fit tells you which of your spools go in which slot, and says so when none of them fits, before you print. It reads the 3MF and runs in the browser or from the command line, with no dependencies.
